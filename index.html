@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Questão Aleatória</title>
+<style>
+:root{--bg:#0f1012;--pn:#16181b;--bd:#272a30;--tx:#e6e7e9;--mu:#8b9099;--ac:#8aa4ff;--ok:#5fc48a;--er:#ee7b74;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:20px 16px 64px}
+header{display:flex;align-items:center;gap:12px;padding:4px 0 16px}
+header h1{font-size:18px;margin:0;font-weight:600;letter-spacing:-.01em}
+header .n{color:var(--mu);font-size:13px;flex:1}
+button,select,textarea{font:inherit;color:inherit}
+button{background:var(--pn);border:1px solid var(--bd);border-radius:6px;padding:7px 13px;cursor:pointer}
+button:hover{border-color:#3b3f47}
+button.pri{background:var(--ac);color:#0b0d14;border-color:var(--ac);font-weight:600}
+button.on{border-color:var(--ac);color:var(--ac)}
+:focus-visible{outline:2px solid var(--ac);outline-offset:2px}
+.filtros{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:20px}
+.filtros label{font-size:12px;color:var(--mu);display:flex;flex-direction:column;gap:3px}
+select{background:var(--pn);border:1px solid var(--bd);border-radius:6px;padding:6px 8px;width:100%}
+.card{background:var(--pn);border:1px solid var(--bd);border-radius:8px;padding:20px}
+.meta{color:var(--mu);font-size:13px;display:flex;flex-wrap:wrap;gap:4px 14px;margin-bottom:14px}
+.tag{border:1px solid var(--bd);border-radius:4px;padding:0 6px;font-size:12px}
+.enun p{margin:0 0 .8em}
+.enun img,.alt img{max-width:100%;height:auto;background:#fff;border-radius:4px;margin:6px 0;display:block}
+.alts{display:grid;gap:8px;margin:18px 0}
+.alt{display:flex;gap:12px;text-align:left;width:100%;padding:10px 12px;align-items:flex-start}
+.alt b{color:var(--mu);min-width:1.2em}
+.alt.sel{border-color:var(--ac)}
+.alt.ok{border-color:var(--ok);background:#13241b}
+.alt.bad{border-color:var(--er);background:#2a1716}
+textarea{width:100%;min-height:110px;background:var(--bg);border:1px solid var(--bd);border-radius:6px;padding:10px;margin:14px 0;resize:vertical}
+.acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.msg{margin-top:14px;padding:12px 14px;border-radius:6px;border:1px solid var(--bd);font-size:15px}
+.msg.ok{border-color:var(--ok)}.msg.er{border-color:var(--er)}
+.aviso{color:var(--mu);font-size:13px;margin-top:10px}
+a{color:var(--ac)}
+dialog{background:var(--pn);color:var(--tx);border:1px solid var(--bd);border-radius:8px;max-width:420px;width:calc(100% - 32px)}
+dialog::backdrop{background:#000a}
+.stats{color:var(--mu);font-size:13px;margin-top:20px;text-align:center}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>Questão Aleatória</h1>
+  <span class="n" id="contador"></span>
+  <button id="bConfig" aria-label="Configurações">Configurações</button>
+</header>
+<section class="filtros" id="filtros"></section>
+<article class="card" id="q" aria-live="polite"></article>
+<p class="stats" id="stats"></p>
+</main>
+<dialog id="dlg">
+  <h2 style="margin-top:0;font-size:17px">Configurações</h2>
+  <p id="dlgStats" style="color:var(--mu)"></p>
+  <div class="acoes">
+    <button id="bFavOnly">Só favoritas: não</button>
+    <button id="bReset">Zerar contadores</button>
+    <button id="bClose" class="pri">Fechar</button>
+  </div>
+  <p class="aviso">Favoritas e contadores ficam apenas neste navegador (localStorage).</p>
+</dialog>
+<script src="dados/questoes.js"></script>
+<script src="dados/extras.js"></script>
+<script>
+const ALL=[...(window.QUESTOES||[]),...(window.QUESTOES_EXTRA||[])];
+const $=s=>document.querySelector(s);
+const st={get(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+let F=st.get('qa_filtros',{vest:'',fase:'',ano:'',assunto:'',dif:'',fav:false});
+let favs=new Set(st.get('qa_favs',[])), S=st.get('qa_stats',{resp:0,ok:0}), recent=st.get('qa_recent',[]);
+let cur=null, chosen=null, shown=false;
+const SEM='Sem classificação';
+const campos=[['vest','Vestibular',q=>q.vestibular],['fase','Fase',q=>q.fase],['ano','Ano',q=>String(q.ano)],['assunto','Assunto',q=>q.assunto||SEM],['dif','Dificuldade',q=>q.dificuldade||'Não informada']];
+function esc(t){return String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+function md(t){return esc(t).split(/\n{2,}/).map(p=>{
+  p=p.replace(/!\[\]\(([^)\s]+)\)/g,(m,u)=>/^(imagens\/|https?:)/.test(u)?`<img src="${u}" alt="Figura da questão" loading="lazy">`:m);
+  return '<p>'+p.replace(/\n/g,'<br>')+'</p>'}).join('')}
+function filtrar(){return ALL.filter(q=>campos.every(([k,,f])=>!F[k]||f(q)===F[k])&&(!F.fav||favs.has(q.id)))}
+function montaFiltros(){
+  $('#filtros').innerHTML=campos.map(([k,nome,f])=>{
+    let v=[...new Set(ALL.map(f))]; v.sort(k==='ano'?(a,b)=>b-a:undefined);
+    return `<label>${nome}<select data-k="${k}"><option value="">Aleatório (todos)</option>${v.map(x=>`<option${F[k]===x?' selected':''}>${esc(x)}</option>`).join('')}</select></label>`}).join('');
+  document.querySelectorAll('select[data-k]').forEach(s=>s.onchange=()=>{F[s.dataset.k]=s.value;st.set('qa_filtros',F);proxima()});
+}
+function atualizaContagem(){const n=filtrar().length;$('#contador').textContent=`${n} de ${ALL.length} questões`;
+  const t=`Respondidas: ${S.resp} · Acertos: ${S.ok}${S.resp?` (${Math.round(100*S.ok/S.resp)}%)`:''} · Favoritas: ${favs.size}`;
+  $('#stats').textContent=t;$('#dlgStats').textContent=t;$('#bFavOnly').textContent='Só favoritas: '+(F.fav?'sim':'não');}
+function proxima(){
+  const pool=filtrar(); atualizaContagem();
+  if(!pool.length){cur=null;$('#q').innerHTML='<p>Nenhuma questão com esses filtros. Escolha "Aleatório (todos)" em algum campo.</p>';return}
+  const evita=new Set(recent.slice(-Math.min(20,pool.length-1)));
+  const op=pool.filter(q=>!evita.has(q.id)); cur=(op.length?op:pool)[Math.floor(Math.random()*(op.length||pool.length))];
+  recent.push(cur.id); recent=recent.slice(-50); st.set('qa_recent',recent);
+  chosen=null; shown=false; render();
+}
+function render(){
+  const q=cur, obj=q.tipo==='objetiva';
+  const meta=[q.vestibular,q.ano,q.fase,q.numero_original?`Questão ${q.numero_original}`:null,q.assunto?q.assunto+(q.assunto_origem?.startsWith('heur')?' (auto)':''):SEM].filter(Boolean).map(esc).join(' · ');
+  const alts=obj?`<div class="alts">${Object.entries(q.alternativas).map(([l,a])=>{
+    let c='alt';if(shown){if(l===q.gabarito)c+=' ok';else if(l===chosen)c+=' bad'}else if(l===chosen)c+=' sel';
+    return `<button class="${c}" data-l="${l}"${shown?' disabled':''}><b>${l}</b><span>${md(a.texto||'').replace(/^<p>|<\/p>$/g,'')}${a.imagem?`<img src="${a.imagem}" alt="Alternativa ${l}">`:''}</span></button>`}).join('')}</div>`
+    :`<textarea placeholder="Sua resposta (opcional)"></textarea>`;
+  let res='';
+  if(shown){
+    if(obj){const g=q.gabarito;
+      res=!g?'<div class="msg">Gabarito indisponível para esta questão.</div>':
+        chosen?(chosen===g?`<div class="msg ok">Correto! Alternativa ${g}.</div>`:`<div class="msg er">Você marcou ${chosen}. A correta é ${g}.</div>`):`<div class="msg">Gabarito: alternativa ${g}.</div>`}
+    else res=`<div class="msg">${q.gabarito_texto?md(q.gabarito_texto):'Padrão de resposta oficial indisponível.'}</div>`;
+  }
+  const resol=q._res?`<div class="msg">${q.resolucao?md(q.resolucao):'Resolução não cadastrada para esta questão.'}</div>`:'';
+  $('#q').innerHTML=`<div class="meta">${meta}${q.origem!=='oficial'?'<span class="tag">autoral</span>':''}${q.validado?'':'<span class="tag">não verificada</span>'}</div>
+   <div class="enun">${md(q.enunciado)}</div>${alts}
+   <div class="acoes"><button class="pri" id="bVer">${shown?'Resposta exibida':'Ver resposta'}</button><button id="bProx">Próxima questão</button>
+   <button id="bRes">${q._res?'Ocultar resolução':'Mostrar resolução'}</button>
+   <button id="bFav" class="${favs.has(q.id)?'on':''}">${favs.has(q.id)?'★ Favorita':'☆ Favoritar'}</button>
+   ${q.prova_oficial||q.fonte?`<a href="${esc(q.prova_oficial||q.fonte)}" target="_blank" rel="noopener"><button>Abrir prova original</button></a>`:''}</div>
+   ${res}${resol}<p class="aviso">${esc(q.licenca||'')}${q.assunto_origem?' · Assunto classificado automaticamente por palavras-chave; pode estar impreciso. Dificuldade não informada pela fonte.':''}</p>`;
+  document.querySelectorAll('.alt').forEach(b=>b.onclick=()=>{if(!shown){chosen=b.dataset.l;render()}});
+  $('#bVer').onclick=ver;$('#bProx').onclick=proxima;$('#bRes').onclick=()=>{q._res=!q._res;render()};
+  $('#bFav').onclick=()=>{favs.has(q.id)?favs.delete(q.id):favs.add(q.id);st.set('qa_favs',[...favs]);render();atualizaContagem()};
+}
+function ver(){if(shown)return;const t=document.querySelector('textarea')?.value;shown=true;
+  if(cur.tipo==='objetiva'&&chosen&&cur.gabarito){S.resp++;if(chosen===cur.gabarito)S.ok++;st.set('qa_stats',S)}
+  render();atualizaContagem()}
+$('#bConfig').onclick=()=>$('#dlg').showModal();$('#bClose').onclick=()=>$('#dlg').close();
+$('#bFavOnly').onclick=()=>{F.fav=!F.fav;st.set('qa_filtros',F);proxima()};
+$('#bReset').onclick=()=>{S={resp:0,ok:0};st.set('qa_stats',S);atualizaContagem()};
+if(!ALL.length)$('#q').innerHTML='<p>Base de questões não encontrada. Verifique a pasta <code>dados/</code> (veja o README).</p>';
+else{montaFiltros();proxima()}
+</script>
+</body>
+</html>
